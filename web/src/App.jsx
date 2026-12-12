@@ -146,6 +146,13 @@ export default function App() {
           onShowUnnamed={setShowUnnamed}
           categories={categories}
           onCategory={(k) => setCategories((c) => ({ ...c, [k]: !c[k] }))}
+          onGroup={(keys) =>
+            setCategories((c) => {
+              // Any category on: turn the whole group off. All off: turn them all back on.
+              const on = !keys.some((k) => c[k])
+              return { ...c, ...Object.fromEntries(keys.map((k) => [k, on])) }
+            })
+          }
           placeCounts={placeCounts}
           loading={!data && !error}
           error={error}

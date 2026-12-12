@@ -27,7 +27,7 @@ export const DATA_URLS = {
 
 // Sequential blue ramp (one hue, light to dark), four classes plus "no data".
 // Steps 250/350/500/650 of the reference blue ramp: the lightest clears 2:1 against the page.
-export const CLASS_COLORS = ['#86b6ef', '#5598e7', '#256abf', '#104281']
+export const CLASS_COLORS = ['#c6dbef', '#6baed6', '#2171b5', '#08306b']
 export const NO_DATA_COLOR = '#dedcd6'
 
 // Percentile measures use the Third Place Index's four bands.
@@ -83,7 +83,7 @@ export const MEASURES = [
     kind: 'percentile',
     value: 'places_per_1k',
     valueLabel: (v) => `${v.toFixed(1)} per 1,000 residents`,
-    note: 'Ranked among Harris County units by third places per 1,000 residents. Units with fewer than 500 residents have no rate.',
+    note: (units) => `Ranked among Harris County ${units} by third places per 1,000 residents. ${units} with fewer than 500 residents have no rate.`,
   },
   {
     key: 'local_percentile',
@@ -91,7 +91,7 @@ export const MEASURES = [
     kind: 'percentile',
     value: 'total_places',
     valueLabel: (v) => `${v.toLocaleString()} third places`,
-    note: 'Ranked among Harris County units by number of third places, using the Third Place Index formula. Best for tracts, which hold similar populations.',
+    note: (units) => `Ranked among Harris County ${units} by number of third places, using the Third Place Index formula. Best for tracts, which hold similar populations.`,
   },
   {
     key: 'tpi_percentile',
@@ -114,10 +114,9 @@ export const MEASURES = [
 ]
 
 export const GEOGRAPHIES = [
-  { key: 'ctas', label: 'Neighborhoods (CTAs)', singular: 'CTA', defaultMeasure: 'per_1k_percentile' },
-  { key: 'tracts', label: 'Census tracts', singular: 'tract', defaultMeasure: 'local_percentile' },
+  { key: 'ctas', label: 'Neighborhoods (CTAs)', singular: 'CTA', plural: 'CTAs', defaultMeasure: 'per_1k_percentile' },
+  { key: 'tracts', label: 'Census tracts', singular: 'tract', plural: 'Census Tracts', defaultMeasure: 'local_percentile' },
 ]
 
-// Places appear from PLACES_MIN_ZOOM (as clusters) and as single points from PLACES_UNCLUSTERED_ZOOM.
-export const PLACES_MIN_ZOOM = 11
-export const PLACES_UNCLUSTERED_ZOOM = 13
+// Below this zoom, place dots are too small to aim at: hovering and clicking go to the area under them.
+export const PLACES_CLICK_ZOOM = 12

@@ -12,8 +12,7 @@ import {
   FALLBACK_STYLE,
   GROUPS,
   NO_DATA_COLOR,
-  PLACES_MIN_ZOOM,
-  PLACES_UNCLUSTERED_ZOOM,
+  PLACES_CLICK_ZOOM,
   TYPE_LABELS,
 } from '../config'
 import { featureBounds, unitName } from '../lib/measures'
@@ -124,6 +123,10 @@ const MapView = forwardRef(function MapView(
         map.setStyle(style, { diff: false })
       })
 
+    // True when the pointer is on a place dot that should take the hover or click.
+    const onPlace = (point) =>
+      map.getZoom() >= PLACES_CLICK_ZOOM && map.queryRenderedFeatures(point, { layers: ['places-points'] }).length > 0
+
     let handlersAdded = false
     const addLayers = () => {
       styleReadyRef.current = true
@@ -168,38 +171,22 @@ const MapView = forwardRef(function MapView(
       map.addSource('places', {
         type: 'geojson',
         data: latest.current.places,
-        cluster: true,
-        clusterMaxZoom: PLACES_UNCLUSTERED_ZOOM - 1,
-        clusterRadius: 40,
       })
+      // Every place is drawn at every zoom: tiny and see-through over the whole county, growing
+      // and gaining a white outline as you zoom in.
       map.addLayer({
-        id: 'places-clusters', type: 'circle', minzoom: PLACES_MIN_ZOOM, source: 'places', filter: ['has', 'point_count'],
-        paint: {
-          'circle-color': '#3b3f46',
-          'circle-opacity': 0.82,
-          'circle-radius': ['step', ['get', 'point_count'], 10, 25, 14, 100, 18, 400, 23],
-          'circle-stroke-color': '#ffffff',
-          'circle-stroke-width': 2,
-        },
-      })
-      map.addLayer({
-        id: 'places-cluster-count', type: 'symbol', minzoom: PLACES_MIN_ZOOM, source: 'places', filter: ['has', 'point_count'],
-        layout: {
-          'text-field': ['get', 'point_count_abbreviated'],
-          'text-size': 11,
-          'text-font': ['Noto Sans Bold'],
-          'text-allow-overlap': true,
-        },
-        paint: { 'text-color': '#ffffff' },
-      })
-      map.addLayer({
-        id: 'places-points', type: 'circle', minzoom: PLACES_MIN_ZOOM, source: 'places', filter: ['!', ['has', 'point_count']],
+        id: 'places-points', type: 'circle', source: 'places',
         paint: {
           'circle-color': groupColor,
-          'circle-radius': ['interpolate', ['linear'], ['zoom'], 12, 4, 16, 7],
+          'circle-radius': ['interpolate', ['linear'], ['zoom'], 8, 0.8, 10, 1.4, 12, 2.8, 14, 4.5, 16, 7],
           'circle-stroke-color': '#ffffff',
-          'circle-stroke-width': 1.5,
-          'circle-opacity': ['case', ['get', 'named'], 1, 0.55],
+          'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], 11, 0, 13, 1, 15, 1.5],
+          'circle-opacity': [
+            'interpolate', ['linear'], ['zoom'],
+            9, ['case', ['get', 'named'], 0.65, 0.35],
+            13, ['case', ['get', 'named'], 1, 0.55],
+          ],
+          'circle-stroke-opacity': ['case', ['get', 'named'], 1, 0.55],
         },
       })
       readyRef.current = true
@@ -209,7 +196,7 @@ const MapView = forwardRef(function MapView(
       handlersAdded = true
       for (const geo of GEOS) {
         map.on('mousemove', `${geo}-fill`, (e) => {
-          if (map.queryRenderedFeatures(e.point, { layers: ['places-points', 'places-clusters'] }).length) return
+          if (onPlace(e.point)) return
           const f = e.features[0]
           map.getCanvas().style.cursor = 'pointer'
           if (hovered[geo] !== f.id) {
@@ -233,27 +220,19 @@ const MapView = forwardRef(function MapView(
           tooltip.remove()
         })
         map.on('click', `${geo}-fill`, (e) => {
-          if (map.queryRenderedFeatures(e.point, { layers: ['places-points', 'places-clusters'] }).length) return
+          if (onPlace(e.point)) return
           latest.current.onSelect(e.features[0].properties.id)
         })
       }
-      map.on('mouseenter', 'places-points', () => {
+      map.on('mousemove', 'places-points', () => {
+        if (map.getZoom() < PLACES_CLICK_ZOOM) return
         map.getCanvas().style.cursor = 'pointer'
         tooltip.remove()
       })
       map.on('mouseleave', 'places-points', () => (map.getCanvas().style.cursor = ''))
-      map.on('mouseenter', 'places-clusters', () => {
-        map.getCanvas().style.cursor = 'zoom-in'
-        tooltip.remove()
-      })
-      map.on('mouseleave', 'places-clusters', () => (map.getCanvas().style.cursor = ''))
       map.on('click', 'places-points', (e) => {
+        if (map.getZoom() < PLACES_CLICK_ZOOM) return
         popup.setLngLat(e.features[0].geometry.coordinates).setDOMContent(placePopup(e.features[0].properties)).addTo(map)
-      })
-      map.on('click', 'places-clusters', async (e) => {
-        const f = e.features[0]
-        const zoom = await map.getSource('places').getClusterExpansionZoom(f.properties.cluster_id)
-        map.easeTo({ center: f.geometry.coordinates, zoom })
       })
     }
 
