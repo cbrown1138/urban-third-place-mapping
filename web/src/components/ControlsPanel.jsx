@@ -1,12 +1,18 @@
-import { CATEGORIES, GEOGRAPHIES, GROUPS, NO_DATA_COLOR } from '../config'
+import { useState } from 'react'
+import { GEOGRAPHIES, GROUPS, NO_DATA_COLOR, PLACE_FILTERS, TYPE_LABELS } from '../config'
 import { measuresFor } from '../lib/measures'
 
 // Left panel: geography, measure, choropleth legend, and the place-point layer controls.
 export default function ControlsPanel({
   geography, onGeography, measure, onMeasure, legend, noData,
-  showPlaces, onShowPlaces, showUnnamed, onShowUnnamed, categories, onCategory, onGroup, placeCounts,
+  showPlaces, onShowPlaces, showUnnamed, onShowUnnamed, hiddenTypes, onSetTypes, typeCounts, typesByFilter,
   loading, error,
 }) {
+  // Which place sections and category rows are open. All start closed.
+  const [expanded, setExpanded] = useState({})
+  const toggleOpen = (key) => setExpanded((e) => ({ ...e, [key]: !e[key] }))
+  const sum = (types) => types.reduce((n, t) => n + typeCounts[t], 0)
+  const visibleOf = (types) => types.filter((t) => !hiddenTypes[t])
   const measures = measuresFor(geography)
   const main = measures.filter((m) => !m.group)
   const byCategory = measures.filter((m) => m.group)
@@ -75,8 +81,10 @@ export default function ControlsPanel({
         {showPlaces && (
           <>
             {GROUPS.map((g) => {
-              const shown = CATEGORIES.filter((c) => c.group === g.key && placeCounts[c.key])
-              const anyOn = shown.some((c) => categories[c.key])
+              const shown = PLACE_FILTERS.filter((c) => c.group === g.key && typesByFilter[c.key])
+              const groupTypes = shown.flatMap((c) => typesByFilter[c.key])
+              const anyOn = visibleOf(groupTypes).length > 0
+              const isOpen = !!expanded[g.key]
               return (
                 <div key={g.key} className="group">
                   <div className="group__head">
@@ -87,17 +95,70 @@ export default function ControlsPanel({
                       aria-pressed={anyOn}
                       aria-label={`All ${g.label.toLowerCase()}`}
                       title={`${anyOn ? 'Hide' : 'Show'} all ${g.label.toLowerCase()}`}
-                      onClick={() => onGroup(shown.map((c) => c.key))}
+                      onClick={() => onSetTypes(groupTypes, !anyOn)}
                     />
-                    {g.label}
+                    <button
+                      type="button"
+                      className="group__expand"
+                      aria-expanded={isOpen}
+                      aria-controls={`group-${g.key}`}
+                      onClick={() => toggleOpen(g.key)}
+                    >
+                      {g.label}
+                      <span className="count">{sum(groupTypes).toLocaleString()}</span>
+                      <span className="group__chevron" aria-hidden="true">{isOpen ? '▾' : '▸'}</span>
+                    </button>
                   </div>
-                  {shown.map((c) => (
-                    <label key={c.key} className="check" title={c.examples}>
-                      <input type="checkbox" checked={categories[c.key]} onChange={() => onCategory(c.key)} />
-                      {c.label}
-                      <span className="count">{placeCounts[c.key]?.toLocaleString()}</span>
-                    </label>
-                  ))}
+                  <div id={`group-${g.key}`} hidden={!isOpen}>
+                    {shown.map((c) => {
+                      const types = typesByFilter[c.key]
+                      const on = visibleOf(types).length
+                      const rowOpen = !!expanded[c.key]
+                      return (
+                        <div key={c.key} className="subgroup">
+                          <div className="subgroup__row">
+                            <label className="check" title={c.examples}>
+                              <input
+                                type="checkbox"
+                                checked={on === types.length}
+                                ref={(el) => el && (el.indeterminate = on > 0 && on < types.length)}
+                                onChange={() => onSetTypes(types, on < types.length)}
+                              />
+                              {c.label}
+                              <span className="count">{sum(types).toLocaleString()}</span>
+                            </label>
+                            {types.length > 1 && (
+                              <button
+                                type="button"
+                                className="subgroup__expand"
+                                aria-expanded={rowOpen}
+                                aria-controls={`types-${c.key}`}
+                                aria-label={`${c.label}: show types`}
+                                onClick={() => toggleOpen(c.key)}
+                              >
+                                {rowOpen ? '▾' : '▸'}
+                              </button>
+                            )}
+                          </div>
+                          {types.length > 1 && (
+                            <div id={`types-${c.key}`} className="subgroup__types" hidden={!rowOpen}>
+                              {types.map((t) => (
+                                <label key={t} className="check">
+                                  <input
+                                    type="checkbox"
+                                    checked={!hiddenTypes[t]}
+                                    onChange={() => onSetTypes([t], !!hiddenTypes[t])}
+                                  />
+                                  {TYPE_LABELS[t] || t}
+                                  <span className="count">{typeCounts[t].toLocaleString()}</span>
+                                </label>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      )
+                    })}
+                  </div>
                 </div>
               )
             })}

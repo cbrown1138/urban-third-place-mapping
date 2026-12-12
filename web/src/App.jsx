@@ -4,7 +4,7 @@ import MapView from './components/MapView'
 import ControlsPanel from './components/ControlsPanel'
 import ProfilePanel from './components/ProfilePanel'
 import AboutPanel from './components/AboutPanel'
-import { CATEGORIES, DATA_URLS, GEOGRAPHIES } from './config'
+import { CATEGORIES, DATA_URLS, GEOGRAPHIES, filterOf } from './config'
 import { classify, displayValue, measureByKey, measuresFor } from './lib/measures'
 
 const groupOf = Object.fromEntries(CATEGORIES.map((c) => [c.key, c.group]))
@@ -37,12 +37,16 @@ export default function App() {
   const [aboutOpen, setAboutOpen] = useState(false)
   const [showPlaces, setShowPlaces] = useState(true)
   const [showUnnamed, setShowUnnamed] = useState(false)
-  const [categories, setCategories] = useState(() => Object.fromEntries(CATEGORIES.map((c) => [c.key, true])))
+  // Place types the user has hidden (type -> true). Every type starts visible.
+  const [hiddenTypes, setHiddenTypes] = useState({})
 
   useEffect(() => {
     Promise.all([DATA_URLS.ctas, DATA_URLS.tracts, DATA_URLS.places, DATA_URLS.county, DATA_URLS.meta].map(json))
       .then(([ctas, tracts, places, county, meta]) => {
-        for (const f of places.features) f.properties.group = groupOf[f.properties.category]
+        for (const f of places.features) {
+          f.properties.group = groupOf[f.properties.category]
+          f.properties.filter = filterOf(f.properties)
+        }
         setData({ ctas, tracts, places, county, meta })
       })
       .catch(() => setError(true))
@@ -80,18 +84,25 @@ export default function App() {
     return {
       type: 'FeatureCollection',
       features: data.places.features.filter(
-        (f) => categories[f.properties.category] && (showUnnamed || f.properties.named),
+        (f) => !hiddenTypes[f.properties.type] && (showUnnamed || f.properties.named),
       ),
     }
-  }, [data, showPlaces, showUnnamed, categories])
+  }, [data, showPlaces, showUnnamed, hiddenTypes])
 
-  const placeCounts = useMemo(() => {
-    const c = {}
+  // Places per type, and the types under each toggle row (most common first).
+  const { typeCounts, typesByFilter } = useMemo(() => {
+    const counts = {}
+    const filterOfType = {}
     for (const f of data?.places.features ?? []) {
       if (!showUnnamed && !f.properties.named) continue
-      c[f.properties.category] = (c[f.properties.category] ?? 0) + 1
+      counts[f.properties.type] = (counts[f.properties.type] ?? 0) + 1
+      filterOfType[f.properties.type] = f.properties.filter
     }
-    return c
+    const byFilter = {}
+    for (const t of Object.keys(counts).sort((a, b) => counts[b] - counts[a])) {
+      ;(byFilter[filterOfType[t]] ??= []).push(t)
+    }
+    return { typeCounts: counts, typesByFilter: byFilter }
   }, [data, showUnnamed])
 
   const changeGeography = (key) => {
@@ -144,16 +155,12 @@ export default function App() {
           onShowPlaces={setShowPlaces}
           showUnnamed={showUnnamed}
           onShowUnnamed={setShowUnnamed}
-          categories={categories}
-          onCategory={(k) => setCategories((c) => ({ ...c, [k]: !c[k] }))}
-          onGroup={(keys) =>
-            setCategories((c) => {
-              // Any category on: turn the whole group off. All off: turn them all back on.
-              const on = !keys.some((k) => c[k])
-              return { ...c, ...Object.fromEntries(keys.map((k) => [k, on])) }
-            })
+          hiddenTypes={hiddenTypes}
+          onSetTypes={(types, visible) =>
+            setHiddenTypes((h) => ({ ...h, ...Object.fromEntries(types.map((t) => [t, !visible])) }))
           }
-          placeCounts={placeCounts}
+          typeCounts={typeCounts}
+          typesByFilter={typesByFilter}
           loading={!data && !error}
           error={error}
         />

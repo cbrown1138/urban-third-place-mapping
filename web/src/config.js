@@ -59,6 +59,31 @@ export const CATEGORIES = [
   { key: 'work_creation', label: 'Work and creation', group: 'shops', examples: 'Coworking spaces' },
 ]
 
+// The place toggles in the controls panel. Mostly the TPI categories, but food and beverage is split
+// by type and places of worship get their own row. Scores and measures still use CATEGORIES.
+const FILTER_TYPES = {
+  restaurants: ['restaurant', 'food_court'],
+  cafes: ['cafe', 'coffee'],
+  bars_pubs: ['bar', 'pub', 'biergarten'],
+  ice_cream: ['ice_cream'],
+  worship: ['place_of_worship'],
+}
+export const PLACE_FILTERS = [
+  { key: 'restaurants', label: 'Restaurants', group: 'food', examples: 'Restaurants, food courts' },
+  { key: 'cafes', label: 'Cafes', group: 'food', examples: 'Cafes, coffee shops' },
+  { key: 'bars_pubs', label: 'Bars and pubs', group: 'food', examples: 'Bars, pubs, beer gardens' },
+  { key: 'ice_cream', label: 'Ice cream', group: 'food', examples: 'Ice cream shops' },
+  { key: 'worship', label: 'Places of worship', group: 'civic', examples: 'Churches, mosques, temples, synagogues' },
+  { key: 'civic_educational', label: 'Civic and educational', group: 'civic', examples: 'Libraries, community centres, social facilities' },
+  ...CATEGORIES.filter((c) => !['food_beverage', 'civic_educational'].includes(c.key)),
+]
+const filterByType = Object.fromEntries(
+  Object.entries(FILTER_TYPES).flatMap(([key, types]) => types.map((t) => [t, key])),
+)
+// Which toggle a place belongs to. An unexpected food type falls under restaurants.
+export const filterOf = ({ category, type }) =>
+  filterByType[type] ?? (category === 'food_beverage' ? 'restaurants' : category)
+
 export const TYPE_LABELS = {
   restaurant: 'Restaurant', cafe: 'Cafe', bar: 'Bar', pub: 'Pub', ice_cream: 'Ice cream',
   coffee: 'Coffee shop', food_court: 'Food court', biergarten: 'Beer garden',
