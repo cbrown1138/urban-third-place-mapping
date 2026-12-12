@@ -143,5 +143,6 @@ export const GEOGRAPHIES = [
   { key: 'tracts', label: 'Census tracts', singular: 'tract', plural: 'Census Tracts', defaultMeasure: 'local_percentile' },
 ]
 
-// Below this zoom, place dots are too small to aim at: hovering and clicking go to the area under them.
-export const PLACES_CLICK_ZOOM = 12
+// Place dots drawn smaller than this radius (in pixels) are too small to aim at: hovering and
+// clicking go to the area under them. Bigger dots, at any zoom, can be clicked.
+export const PLACES_CLICK_RADIUS = 3

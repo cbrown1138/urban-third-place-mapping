@@ -12,7 +12,7 @@ import {
   FALLBACK_STYLE,
   GROUPS,
   NO_DATA_COLOR,
-  PLACES_CLICK_ZOOM,
+  PLACES_CLICK_RADIUS,
   TYPE_LABELS,
 } from '../config'
 import { featureBounds, unitName } from '../lib/measures'
@@ -28,6 +28,41 @@ const fillColor = [
   0, CLASS_COLORS[0], 1, CLASS_COLORS[1], 2, CLASS_COLORS[2], 3, CLASS_COLORS[3],
   NO_DATA_COLOR,
 ]
+
+// Place dot styling. With every place showing, dots are tiny when zoomed out so the map stays
+// readable; the fewer places showing (say, only bookstores), the larger and bolder they get, so a
+// short list is easy to spot at any zoom. Street-level size stays the same.
+const RADIUS_STOPS = [[8, 1.3], [10, 2], [12, 3.2], [14, 4.8], [16, 7]]
+const MAX_RADIUS = 7
+const dotBoost = (n) => Math.min(3, Math.max(1, Math.sqrt(3000 / Math.max(n, 1))))
+// The radius MapLibre draws at this zoom for this boost (same linear interpolation as the paint).
+function dotRadius(zoom, boost) {
+  const r = (i) => Math.min(MAX_RADIUS, RADIUS_STOPS[i][1] * boost)
+  if (zoom <= RADIUS_STOPS[0][0]) return r(0)
+  for (let i = 1; i < RADIUS_STOPS.length; i++) {
+    const [z1] = RADIUS_STOPS[i]
+    const [z0] = RADIUS_STOPS[i - 1]
+    if (zoom <= z1) return r(i - 1) + ((zoom - z0) / (z1 - z0)) * (r(i) - r(i - 1))
+  }
+  return r(RADIUS_STOPS.length - 1)
+}
+function placePaint(n) {
+  const b = dotBoost(n)
+  const lowOpacity = Math.min(1, 0.65 * b)
+  return {
+    'circle-radius': ['interpolate', ['linear'], ['zoom'],
+      ...RADIUS_STOPS.flatMap(([z, r]) => [z, Math.min(MAX_RADIUS, r * b)])],
+    // Outlines only appear once dots are big enough to carry one.
+    'circle-stroke-width': b >= 2
+      ? ['interpolate', ['linear'], ['zoom'], 8, 1, 15, 1.5]
+      : ['interpolate', ['linear'], ['zoom'], 11, 0, 13, 1, 15, 1.5],
+    'circle-opacity': [
+      'interpolate', ['linear'], ['zoom'],
+      9, ['case', ['get', 'named'], lowOpacity, lowOpacity * 0.55],
+      13, ['case', ['get', 'named'], 1, 0.55],
+    ],
+  }
+}
 
 // Keep fitted areas clear of the controls panel (left) and, when zooming to one, the profile (right).
 const viewPadding = (withProfile = false) => {
@@ -124,8 +159,11 @@ const MapView = forwardRef(function MapView(
       })
 
     // True when the pointer is on a place dot that should take the hover or click.
+    // Dots take hovers and clicks once they are drawn big enough to aim at, whatever the zoom.
+    const dotsClickable = () =>
+      dotRadius(map.getZoom(), dotBoost(latest.current.places.features.length)) >= PLACES_CLICK_RADIUS
     const onPlace = (point) =>
-      map.getZoom() >= PLACES_CLICK_ZOOM && map.queryRenderedFeatures(point, { layers: ['places-points'] }).length > 0
+      dotsClickable() && map.queryRenderedFeatures(point, { layers: ['places-points'] }).length > 0
 
     let handlersAdded = false
     const addLayers = () => {
@@ -172,21 +210,14 @@ const MapView = forwardRef(function MapView(
         type: 'geojson',
         data: latest.current.places,
       })
-      // Every place is drawn at every zoom: tiny and see-through over the whole county, growing
-      // and gaining a white outline as you zoom in.
+      // Every place is drawn at every zoom (no clustering); placePaint sizes the dots.
       map.addLayer({
         id: 'places-points', type: 'circle', source: 'places',
         paint: {
           'circle-color': groupColor,
-          'circle-radius': ['interpolate', ['linear'], ['zoom'], 8, 1.3, 10, 2, 12, 3.2, 14, 4.8, 16, 7],
           'circle-stroke-color': '#ffffff',
-          'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], 11, 0, 13, 1, 15, 1.5],
-          'circle-opacity': [
-            'interpolate', ['linear'], ['zoom'],
-            9, ['case', ['get', 'named'], 0.65, 0.35],
-            13, ['case', ['get', 'named'], 1, 0.55],
-          ],
           'circle-stroke-opacity': ['case', ['get', 'named'], 1, 0.55],
+          ...placePaint(latest.current.places.features.length),
         },
       })
       readyRef.current = true
@@ -225,13 +256,13 @@ const MapView = forwardRef(function MapView(
         })
       }
       map.on('mousemove', 'places-points', () => {
-        if (map.getZoom() < PLACES_CLICK_ZOOM) return
+        if (!dotsClickable()) return
         map.getCanvas().style.cursor = 'pointer'
         tooltip.remove()
       })
       map.on('mouseleave', 'places-points', () => (map.getCanvas().style.cursor = ''))
       map.on('click', 'places-points', (e) => {
-        if (map.getZoom() < PLACES_CLICK_ZOOM) return
+        if (!dotsClickable()) return
         popup.setLngLat(e.features[0].geometry.coordinates).setDOMContent(placePopup(e.features[0].properties)).addTo(map)
       })
     }
@@ -275,7 +306,12 @@ const MapView = forwardRef(function MapView(
     if (a.geography !== s.geography || a.selected !== s.selected) {
       map.setFilter(`${s.geography}-selected`, ['==', ['get', 'id'], s.selected ?? ''])
     }
-    if (a.places !== s.places) map.getSource('places').setData(s.places)
+    if (a.places !== s.places) {
+      map.getSource('places').setData(s.places)
+      for (const [k, v] of Object.entries(placePaint(s.places.features.length))) {
+        map.setPaintProperty('places-points', k, v)
+      }
+    }
     applied.current = { geography: s.geography, classOf: s.classOf, selected: s.selected, places: s.places }
   }
 

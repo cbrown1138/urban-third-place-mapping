@@ -122,6 +122,9 @@ button:hover { background: var(--placeholder); }
 .dot--toggle:hover { box-shadow: 0 0 0 2px #0006; }
 .dot--toggle.is-off { opacity: 0.3; }
 
+.controls__toggle { display: none; border: none; background: none; padding: 0; font-weight: 600; }
+.controls__toggle:hover { background: none; }
+
 /* Profile panel */
 .profile {
   position: absolute;
@@ -194,6 +197,10 @@ button:hover { background: var(--placeholder); }
   .search { flex: 1; }
   .search input { width: 100%; }
   .controls { width: auto; right: 12px; top: auto; bottom: 40px; max-height: 55%; }
+  .controls:not(.is-open) { right: auto; }
+  .controls:not(.is-open) .controls__body { display: none; }
+  .controls__toggle { display: block; }
+  .controls.is-open .controls__toggle { margin-bottom: 8px; }
   .profile { left: 0; right: 0; top: auto; bottom: 0; width: auto; max-height: 60%; border-radius: 12px 12px 0 0; z-index: 3; }
   .maplibregl-ctrl-scale { display: none; }
 }
