@@ -178,7 +178,7 @@ const MapView = forwardRef(function MapView(
         id: 'places-points', type: 'circle', source: 'places',
         paint: {
           'circle-color': groupColor,
-          'circle-radius': ['interpolate', ['linear'], ['zoom'], 8, 0.8, 10, 1.4, 12, 2.8, 14, 4.5, 16, 7],
+          'circle-radius': ['interpolate', ['linear'], ['zoom'], 8, 1.3, 10, 2, 12, 3.2, 14, 4.8, 16, 7],
           'circle-stroke-color': '#ffffff',
           'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], 11, 0, 13, 1, 15, 1.5],
           'circle-opacity': [
